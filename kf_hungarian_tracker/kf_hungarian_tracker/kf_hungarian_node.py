@@ -17,6 +17,7 @@ from tf2_ros.buffer import Buffer
 from tf2_ros.transform_listener import TransformListener
 from tf2_geometry_msgs import do_transform_point, do_transform_vector3
 from geometry_msgs.msg import PointStamped, Vector3Stamped
+from nav_msgs.msg import Odometry
 
 class KFHungarianTracker(Node):
     '''Use Kalman Fiter and Hungarian algorithm to track multiple dynamic obstacles
@@ -63,11 +64,21 @@ class KFHungarianTracker(Node):
         self.sec = 0
         self.nanosec = 0
 
+        self.linear_velocity = 0.0
+        self.angular_velocity = 0.0
+
         # subscribe to detector 
         self.detection_sub = self.create_subscription(
             ObstacleArray,
             'detection',
             self.callback,
+            10)
+
+        # subscribe to vehicle odometry
+        self.vehicle_odometry_sub = self.create_subscription(
+            Odometry,
+            '/odom',
+            self.vehicle_odom_callback,
             10)
 
         # publisher for tracking result
@@ -77,6 +88,10 @@ class KFHungarianTracker(Node):
         # setup tf related
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
+
+    def vehicle_odom_callback(self, msg):
+        self.linear_velocity = msg.twist.twist.linear.x
+        self.angular_velocity = msg.twist.twist.angular.z
 
     def callback(self, msg):
         '''callback function for detection result'''
@@ -122,7 +137,7 @@ class KFHungarianTracker(Node):
                     v = Vector3Stamped()
                     v.vector = detections[i].velocity
                     detections[i].velocity = do_transform_vector3(v, trans).vector
-
+                    get_obstacle_velocity_in_global_frame(detections[i], trans, self.global_frame, msg.header.frame_id, "base_link")
 
             except TransformException as ex:
                 self.get_logger().error(
@@ -312,6 +327,50 @@ class KFHungarianTracker(Node):
 
         self.obstacle_list = new_object_list
         return dead_object_list
+
+    def get_sensor_velocity_in_global_frame(self, global_frame, sensor_frame, vehicle_frame):
+        
+        #Function gets the velocity of the sensor n the global frame
+
+        #Get velocity of sensor in base_link
+        #TODO: Get this transform once at the beginning
+        base_link_to_sensor_transform = self.tf_buffer.lookup_transform(sensor_frame, vehicle_frame, rclpy.time.Time())
+        
+        v_sensor_in_base_link = Vector3Stamped()
+        v_sensor_in_base_link.vector.x = self.linear_velocity - self.angular_velocity * base_link_to_sensor_transform.translation.y
+        v_sensor_in_base_link.vector.y = self.angular_velocity * base_link_to_sensor_transform.translation.x
+        v_sensor_in_base_link.vector.z = 0.0
+
+        #Transform velocity of sensor in base_link to the global frame
+        base_link_to_global_frame_transform = self.tf_buffer.lookup_transform(vehicle_frame, global_frame, rclpy.time.Time())
+
+        v_sensor_in_global_frame = do_transform_vector3(v_sensor_in_base_link, base_link_to_global_frame_transform).vector
+
+        return v_sensor_in_global_frame
+
+
+    def get_obstacle_velocity_in_global_frame(self, detection, sensor_to_global_frame_transform, global_frame, sensor_frame, vehicle_frame):
+
+        p_in_global_frame = detection.p
+        v_in_global_frame = detection.v
+
+        lx = p_in_global_frame.point.x + sensor_to_global_frame_transform.translation.x
+        ly = p_in_global_frame.point.y + sensor_to_global_frame_transform.translation.y
+
+        #Get velocity of sensor
+        v_sensor_in_global_frame = self.get_obstacle_velocty_in_global_frame(global_frame, sensor_frame, vehicle_frame)
+
+        #Get corrected velocity of obstacle
+        v_x = v_sensor_in_global_frame.vector.x + v_in_global_frame.vector.x - self.angular_velocity * lx 
+        v_y = v_sensor_in_global_frame.vector.y + v_in_global_frame.vector.y + self.angular_velocity * ly
+        v_z = 0.0
+
+        v_sensor = Vector3Stamped()
+        v_sensor.vector.x = v_x
+        v_sensor.vector.y = v_y
+        v_sensor.vector.z = 0.0
+
+        return v_sensor
 
 def main(args=None):
     rclpy.init(args=args)
