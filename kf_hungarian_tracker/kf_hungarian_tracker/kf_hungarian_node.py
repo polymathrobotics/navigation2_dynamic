@@ -351,8 +351,8 @@ class KFHungarianTracker(Node):
 
     def get_obstacle_velocity_in_global_frame(self, detection, sensor_to_global_frame_transform, global_frame, sensor_frame, vehicle_frame):
 
-        p_in_global_frame = detection.p
-        v_in_global_frame = detection.v
+        p_in_global_frame = detection.position
+        v_in_global_frame = detection.velocity
 
         lx = p_in_global_frame.point.x + sensor_to_global_frame_transform.translation.x
         ly = p_in_global_frame.point.y + sensor_to_global_frame_transform.translation.y
