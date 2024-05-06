@@ -365,7 +365,7 @@ class KFHungarianTracker(Node):
         v_y = v_sensor_in_global_frame.y + v_in_global_frame.y + self.angular_velocity * ly
         v_z = 0.0
 
-        v_sensor = Vector3Stamped()
+        v_sensor = Vector3()
         v_sensor.vector.x = v_x
         v_sensor.vector.y = v_y
         v_sensor.vector.z = 0.0
