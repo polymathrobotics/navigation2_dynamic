@@ -137,7 +137,7 @@ class KFHungarianTracker(Node):
                     v = Vector3Stamped()
                     v.vector = detections[i].velocity
                     detections[i].velocity = do_transform_vector3(v, trans).vector
-                    detections[i].velocity = get_obstacle_velocity_in_global_frame(detections[i], trans, self.global_frame, msg.header.frame_id, "base_link")
+                    detections[i].velocity = self.get_obstacle_velocity_in_global_frame(detections[i], trans, self.global_frame, msg.header.frame_id, "base_link")
 
             except TransformException as ex:
                 self.get_logger().error(
@@ -358,7 +358,7 @@ class KFHungarianTracker(Node):
         ly = p_in_global_frame.point.y + sensor_to_global_frame_transform.translation.y
 
         #Get velocity of sensor
-        v_sensor_in_global_frame = self.get_obstacle_velocty_in_global_frame(global_frame, sensor_frame, vehicle_frame)
+        v_sensor_in_global_frame = self.get_sensor_velocity_in_global_frame(global_frame, sensor_frame, vehicle_frame)
 
         #Get corrected velocity of obstacle
         v_x = v_sensor_in_global_frame.vector.x + v_in_global_frame.vector.x - self.angular_velocity * lx 
