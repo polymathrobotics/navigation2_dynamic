@@ -354,15 +354,15 @@ class KFHungarianTracker(Node):
         p_in_global_frame = detection.position
         v_in_global_frame = detection.velocity
 
-        lx = p_in_global_frame.point.x + sensor_to_global_frame_transform.translation.x
-        ly = p_in_global_frame.point.y + sensor_to_global_frame_transform.translation.y
+        lx = p_in_global_frame.x + sensor_to_global_frame_transform.translation.x
+        ly = p_in_global_frame.y + sensor_to_global_frame_transform.translation.y
 
         #Get velocity of sensor
         v_sensor_in_global_frame = self.get_sensor_velocity_in_global_frame(global_frame, sensor_frame, vehicle_frame)
 
         #Get corrected velocity of obstacle
-        v_x = v_sensor_in_global_frame.vector.x + v_in_global_frame.vector.x - self.angular_velocity * lx 
-        v_y = v_sensor_in_global_frame.vector.y + v_in_global_frame.vector.y + self.angular_velocity * ly
+        v_x = v_sensor_in_global_frame.x + v_in_global_frame.x - self.angular_velocity * lx 
+        v_y = v_sensor_in_global_frame.y + v_in_global_frame.y + self.angular_velocity * ly
         v_z = 0.0
 
         v_sensor = Vector3Stamped()
