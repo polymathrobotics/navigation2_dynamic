@@ -366,9 +366,9 @@ class KFHungarianTracker(Node):
         v_z = 0.0
 
         v_sensor = Vector3()
-        v_sensor.vector.x = v_x
-        v_sensor.vector.y = v_y
-        v_sensor.vector.z = 0.0
+        v_sensor.x = v_x
+        v_sensor.y = v_y
+        v_sensor.z = 0.0
 
         return v_sensor
 
