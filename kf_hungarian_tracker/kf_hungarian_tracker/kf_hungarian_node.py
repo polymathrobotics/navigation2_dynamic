@@ -337,8 +337,8 @@ class KFHungarianTracker(Node):
         base_link_to_sensor_transform = self.tf_buffer.lookup_transform(sensor_frame, vehicle_frame, rclpy.time.Time())
         
         v_sensor_in_base_link = Vector3Stamped()
-        v_sensor_in_base_link.vector.x = self.linear_velocity - self.angular_velocity * base_link_to_sensor_transform.translation.y
-        v_sensor_in_base_link.vector.y = self.angular_velocity * base_link_to_sensor_transform.translation.x
+        v_sensor_in_base_link.vector.x = self.linear_velocity - self.angular_velocity * base_link_to_sensor_transform.transform.translation.y
+        v_sensor_in_base_link.vector.y = self.angular_velocity * base_link_to_sensor_transform.transform.translation.x
         v_sensor_in_base_link.vector.z = 0.0
 
         #Transform velocity of sensor in base_link to the global frame
