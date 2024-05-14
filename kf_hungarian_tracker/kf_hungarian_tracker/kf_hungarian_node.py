@@ -98,38 +98,6 @@ class KFHungarianTracker(Node):
         sensor_time_stamp = msg.header.stamp
         sensor_frame_id = msg.header.frame_id
 
-        # transform to global frame
-        if self.global_frame is not None:
-            try:
-                trans = self.tf_buffer.lookup_transform(self.global_frame, msg.header.frame_id, rclpy.time.Time())
-                msg.header.frame_id = self.global_frame
-                # do_transform_vector3(vector, trans) resets trans.transform.translation
-                # values to 0.0, so we need to preserve them for future usage in the loop below
-                translation_backup_x = trans.transform.translation.x
-                translation_backup_y = trans.transform.translation.y
-                translation_backup_z = trans.transform.translation.z
-
-
-                for i in range(len(detections)):
-                    trans.transform.translation.x = translation_backup_x
-                    trans.transform.translation.y = translation_backup_y
-                    trans.transform.translation.z = translation_backup_z
-                    # transform position (point)
-                    p = PointStamped()
-                    p.point = detections[i].position
-                    detections[i].position = do_transform_point(p, trans).point
-                    # transform velocity (vector3)
-                    v = Vector3Stamped()
-                    v.vector = detections[i].velocity
-                    detections[i].velocity = do_transform_vector3(v, trans).vector
-
-
-            except TransformException as ex:
-                self.get_logger().error(
-                    'fail to get tf from {} to {}: {}'.format(
-                    msg.header.frame_id, self.global_frame, ex))
-                return
-
         # hungarian matching
         cost = np.zeros((num_of_obstacle, num_of_detect))
         for i in range(num_of_obstacle):
@@ -175,40 +143,20 @@ class KFHungarianTracker(Node):
             obstacle_array = ObstacleArray()
             obstacle_array.header.stamp = sensor_time_stamp
             obstacle_array.header.frame_id = sensor_frame_id
-            #self.get_logger().info("sensor_header.frame_id: {}".format(sensor_frame_id))
 
             track_list = []
-
-            #transform back into sensor frame id
-            trans = self.tf_buffer.lookup_transform(sensor_frame_id, self.global_frame, rclpy.time.Time())
-            translation_backup_x = trans.transform.translation.x
-            translation_backup_y = trans.transform.translation.y
-            translation_backup_z = trans.transform.translation.z
 
             for obs in filtered_obstacle_list:
 
                 obstacle = Obstacle()
-
                 obstacle.uuid = obs.msg.uuid
-
-                trans.transform.translation.x = translation_backup_x
-                trans.transform.translation.y = translation_backup_y
-                trans.transform.translation.z = translation_backup_z
-                # transform position (point)
-                p = PointStamped()
-                p.point = obs.msg.position
-                obstacle.position = do_transform_point(p, trans).point
-                # transform velocity (vector3)
-                v = Vector3Stamped()
-                v.vector = obs.msg.velocity
-                obstacle.velocity = do_transform_vector3(v, trans).vector
-
+                obstacle.position = obs.msg.position
+                obstacle.velocity = obs.msg.velocity
                 obstacle.size = obs.msg.size
                 obstacle.position_covariance = obs.msg.position_covariance
                 obstacle.velocity_covariance = obs.msg.velocity_covariance
-
-                # do not publish obstacles with low speed
                 track_list.append(obstacle)
+
                 obstacle_class = ObstacleClass(obstacle, self.top_down, self.measurement_noise_cov, self.error_cov_post, self.process_noise_cov)
                 obstacle_class.msg.uuid = obs.msg.uuid
                 filtered_obstacle_list_sensor_frame.append(obstacle_class)
