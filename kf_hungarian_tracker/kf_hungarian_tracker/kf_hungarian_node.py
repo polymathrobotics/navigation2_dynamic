@@ -137,6 +137,7 @@ class KFHungarianTracker(Node):
                     # transform velocity (vector3)
                     v = Vector3Stamped()
                     v.vector = detections[i].velocity
+                    self.get_logger().info("v.vector.x: {}".format(v.vector.x))
                     detections[i].velocity = do_transform_vector3(v, trans).vector
                     detections[i].velocity = self.get_obstacle_velocity_in_global_frame(
                         detections[i],
@@ -145,6 +146,9 @@ class KFHungarianTracker(Node):
                         msg.header.frame_id,
                         "base_link",
                     )
+                    self.get_logger().info("detections[i].velocity.x: {}".format(detections[i].velocity.x))
+                    self.get_logger().info("detections[i].velocity.y: {}".format(detections[i].velocity.y))
+                    self.get_logger().info("detections[i].velocity.z: {}".format(detections[i].velocity.z))
 
             except TransformException as ex:
                 self.get_logger().error(
@@ -197,8 +201,6 @@ class KFHungarianTracker(Node):
             ):
                 filtered_obstacle_list.append(obs)
 
-        # self.get_logger().info('filtered_obstacle_list: {}'.format(len(filtered_obstacle_list)))
-
         filtered_obstacle_list_sensor_frame = []
 
         # construct ObstacleArray
@@ -234,6 +236,10 @@ class KFHungarianTracker(Node):
                 # transform velocity (vector3)
                 v = Vector3Stamped()
                 v.vector = obs.msg.velocity
+                self.get_logger().info("v.vector.x: {}".format(v.vector.x))
+                self.get_logger().info("v.vector.y: {}".format(v.vector.y))
+                self.get_logger().info("v.vector.z: {}".format(v.vector.z))
+
                 obstacle.velocity = do_transform_vector3(v, trans).vector
 
                 obstacle.size = obs.msg.size
@@ -336,6 +342,10 @@ class KFHungarianTracker(Node):
                     self.error_cov_post,
                     self.process_noise_cov,
                 )
+                self.get_logger().info("detections[det].velocity.x: {}".format(detections[det].velocity.x))
+                self.get_logger().info("detections[det].velocity.y: {}".format(detections[det].velocity.y))
+                self.get_logger().info("detections[det].velocity.z: {}".format(detections[det].velocity.z))
+
                 self.obstacle_list.append(obstacle)
 
     def death(self, obj_ind, num_of_obstacle):
@@ -377,6 +387,9 @@ class KFHungarianTracker(Node):
         )
 
         v_sensor_in_base_link = Vector3Stamped()
+        
+        self.get_logger().info("self.linear_velocity: {}".format(self.linear_velocity))
+
         v_sensor_in_base_link.vector.x = (
             self.linear_velocity
             - self.angular_velocity
@@ -411,6 +424,8 @@ class KFHungarianTracker(Node):
         p_in_global_frame = detection.position
         v_in_global_frame = detection.velocity
 
+        self.get_logger().info("v_in_global_frame.x: {}".format(v_in_global_frame.x))
+
         lx = (
             p_in_global_frame.x
             + sensor_to_global_frame_transform.transform.translation.x
@@ -442,6 +457,10 @@ class KFHungarianTracker(Node):
         v_sensor.x = v_x
         v_sensor.y = v_y
         v_sensor.z = v_z
+
+        
+       
+        self.get_logger().info("v_x: {}".format(v_x))
 
         return v_sensor
 
