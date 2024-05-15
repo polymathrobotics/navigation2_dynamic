@@ -46,6 +46,32 @@ class TestProcessOutput(unittest.TestCase):
         # Shutdown the ROS context
         rclpy.shutdown()
 
+    def setupObstacle(self, x, y, z, vx, vy, vz, uuid):
+        obstacle = Obstacle()
+        obstacle.uuid = uuid
+        obstacle.position.x = x
+        obstacle.position.y = y
+        obstacle.position.z = z
+
+        obstacle.velocity.x = vx
+        obstacle.velocity.y = vy
+        obstacle.velocity.z = vz
+
+        obstacle.size.x = 0.0
+        obstacle.size.y = 0.0
+        obstacle.size.z = 0.0
+
+        obstacle_class = ObstacleClass(
+                    obstacle,
+                    True,
+                    [1e-6, 1e-6, 1e-6],
+                    [1.0, 1.0, 1.0, 10.0, 10.0, 10.0],
+                    [1e-6, 1e-6, 1e-6],
+                )
+
+        return obstacle_class
+
+
     def setUp(self):
         # Create a ROS node for tests
         self.received_messages = []
@@ -54,30 +80,10 @@ class TestProcessOutput(unittest.TestCase):
         self.odom_publisher_ = self.node.create_publisher(Odometry, '/odom', 10)
         self.timer_period = 0.1  # seconds
         self.timer = self.node.create_timer(self.timer_period, self.timer_callback)
-        self.uuid_msg = UUID()
-        self.uuid_msg.uuid = list(uuid.uuid4().bytes)
+        uuid_msg = UUID()
+        uuid_msg.uuid = list(uuid.uuid4().bytes)
 
-        obstacle = Obstacle()
-        obstacle.uuid = self.uuid_msg
-        obstacle.position.x = 10.0
-        obstacle.position.y = 0.0
-        obstacle.position.z = 0.0
-
-        obstacle.velocity.x = 1.5
-        obstacle.velocity.y = 0.0
-        obstacle.velocity.z = 0.0
-
-        obstacle.size.x = 0.0
-        obstacle.size.y = 0.0
-        obstacle.size.z = 0.0
-
-        self.obstacle = ObstacleClass(
-                    obstacle,
-                    True,
-                    [1.0, 1.0, 1.0],
-                    [1.0, 1.0, 1.0, 10.0, 10.0, 10.0],
-                    [1e-6, 1e-6, 1e-6],
-                )
+        self.obstacle = self.setupObstacle(10.0, 0.0, 0.0, 1.5, 0.0, 0.0, uuid_msg)
 
         self.tracking_velocity = Vector3()
         self.tracking_velocity.x = 0.0
@@ -90,28 +96,31 @@ class TestProcessOutput(unittest.TestCase):
         self.tracking_point.z = 0.0
 
         self.velocity_tracking_threshold = 1e-3
-        self.position_tracking_threshold = obstacle.velocity.x * self.timer_period * 1.1 
+        self.position_tracking_threshold = self.obstacle.msg.velocity.x * self.timer_period * 1.1
+        self.received_obstacle_array = ObstacleArray()
+        self.tracking_sent = False
 
     def tearDown(self):
         self.node.destroy_node()
+
+    def predict(self, obstacle, dt):
+        obstacle.predict(dt)
+        obstacle.msg.position.x = float(obstacle.kalman.statePre[0][0])
+        obstacle.msg.position.y = float(obstacle.kalman.statePre[1][0])
+        obstacle.msg.position.z = float(obstacle.kalman.statePre[2][0])
+        obstacle.msg.velocity.x = float(obstacle.kalman.statePre[3][0])
+        obstacle.msg.velocity.y = float(obstacle.kalman.statePre[4][0])
+        obstacle.msg.velocity.z = float(obstacle.kalman.statePre[5][0])
+
 
     def timer_callback(self):
 
         obstacle_array = ObstacleArray()
         obstacle_array.header.stamp = self.node.get_clock().now().to_msg()
         obstacle_array.header.frame_id = 'front_radar_link'
-        
-        self.obstacle.predict(self.timer_period)
-        self.obstacle.msg.position.x = float(self.obstacle.kalman.statePre[0][0])
-        self.obstacle.msg.position.y = float(self.obstacle.kalman.statePre[1][0])
-        self.obstacle.msg.position.z = float(self.obstacle.kalman.statePre[2][0])
-        self.obstacle.msg.velocity.x = float(self.obstacle.kalman.statePre[3][0])
-        self.obstacle.msg.velocity.y = float(self.obstacle.kalman.statePre[4][0])
-        self.obstacle.msg.velocity.z = float(self.obstacle.kalman.statePre[5][0])
+        self.predict(self.obstacle, self.timer_period)
 
-        obstacle = self.obstacle.msg
-
-        obstacle_array.obstacles.append(obstacle)
+        obstacle_array.obstacles.append(self.obstacle.msg)
 
         self.publisher_.publish(obstacle_array)
 
@@ -124,39 +133,23 @@ class TestProcessOutput(unittest.TestCase):
         self.odom_publisher_.publish(odom)
 
     def listener_callback(self, msg):
+        self.tracking_set = True
+        self.received_obstacle_array = msg
         self.tracking_position = msg.obstacles[0].position
         self.tracking_velocity = msg.obstacles[0].velocity
         self.received_messages.append(msg)
-
-    def setupObstacle(self, config):
-        # Extract position and velocity from the config dictionary
-        pos_x, pos_y, pos_z = config['position']
-        vel_x, vel_y, vel_z = config['velocity']
-
-        # Create and configure the Obstacle instance
-        obstacle = Obstacle()
-        obstacle.uuid = self.uuid_msg  # Assuming uuid is set in setUp or similar
-        obstacle.position.x = pos_x
-        obstacle.position.y = pos_y
-        obstacle.position.z = pos_z
-        obstacle.velocity.x = vel_x
-        obstacle.velocity.y = vel_y
-        obstacle.velocity.z = vel_z
-
-        # Assuming size is constant, but you could also pass it through config if it varies
-        obstacle.size.x = 0.0
-        obstacle.size.y = 0.0
-        obstacle.size.z = 0.0
-
-        # Initialize ObstacleClass with the new obstacle configuration
-        self.obstacle = ObstacleClass(
-            obstacle,
-            True,
-            [1.0, 1.0, 1.0],  # Assuming these parameters are constants
-            [1.0, 1.0, 1.0, 10.0, 10.0, 10.0],  # Assuming these parameters are constants
-            [1e-6, 1e-6, 1e-6]  # Assuming these parameters are constants
-        )
     
+    def test_message_size(self, device_under_test, proc_output):
+        sub = self.node.create_subscription(ObstacleArray, '/tracking', self.listener_callback, 10)
+        try:
+            end_time = time.time() + 10
+            while time.time() < end_time:
+                if(self.tracking_sent):
+                    self.assertEqual(len(self.received_obstacle_array.obstacles), 1)
+        finally:
+            self.node.destroy_subscription(sub)
+
+
     def test_velocity_compensation(self, device_under_test, proc_output):
         sub = self.node.create_subscription(ObstacleArray, '/tracking', self.listener_callback, 10)
         try:
@@ -184,3 +177,4 @@ class TestProcessOutput(unittest.TestCase):
 
         finally:
             self.node.destroy_subscription(sub)
+
