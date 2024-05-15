@@ -78,7 +78,7 @@ class TestProcessOutput(unittest.TestCase):
         self.node = rclpy.create_node('listener_node')
         self.publisher_ = self.node.create_publisher(ObstacleArray, '/detection', 10)
         self.odom_publisher_ = self.node.create_publisher(Odometry, '/odom', 10)
-        self.timer_period = 0.01  # seconds
+        self.timer_period = 0.1  # seconds
         self.timer = self.node.create_timer(self.timer_period, self.timer_callback)
         
         uuid_msg_a = UUID()
@@ -89,16 +89,22 @@ class TestProcessOutput(unittest.TestCase):
 
         self.obstacle_list = []
         self.obstacle_list.append(self.setupObstacle(10.0, 20.0, 0.0, 1.5, 0.0, 0.0, uuid_msg_a))
-        self.obstacle_list.append(self.setupObstacle(10.0, -20.0, 0.0, 0.0, 1.0, 0.0, uuid_msg_b))
+        self.obstacle_list.append(self.setupObstacle(10.0, -20.0, 0.0, 1.0, 1.0, 0.0, uuid_msg_b))
 
-        self.velocity_tracking_threshold = 1e-1
-        self.position_tracking_threshold = 1e-1 #self.obstacle_list[0].msg.velocity.x * self.timer_period * 10 
+        self.velocity_tracking_threshold = 1e-3
+        self.position_tracking_threshold = 1e-3 
         self.number_of_obstacles = len(self.obstacle_list)
         self.missed_counter = 0.0
-        
+        self.ep_x = [0] * self.number_of_obstacles
+        self.ep_y = [0] * self.number_of_obstacles
+        self.ep_z = [0] * self.number_of_obstacles
+        self.ev_x = [0] * self.number_of_obstacles
+        self.ev_y = [0] * self.number_of_obstacles
+        self.ev_z = [0] * self.number_of_obstacles
 
         self.received_obstacle_array = ObstacleArray()
         self.tracking_sent = False
+        self.time0 = time.time();
 
     def tearDown(self):
         self.node.destroy_node()
@@ -118,8 +124,12 @@ class TestProcessOutput(unittest.TestCase):
         obstacle_array = ObstacleArray()
         obstacle_array.header.stamp = self.node.get_clock().now().to_msg()
         obstacle_array.header.frame_id = 'front_radar_link'
+
+        dt = time.time() - self.time0
+        self.time0 = self.time0 + dt
+
         for i in range(0, len(self.obstacle_list)):
-            self.predict(self.obstacle_list[i], self.timer_period)
+            self.predict(self.obstacle_list[i], dt)
             if(i == 0):
                 obstacle_array.obstacles.append(self.obstacle_list[i].msg)
             else:
@@ -136,6 +146,15 @@ class TestProcessOutput(unittest.TestCase):
         self.tracking_set = True
         self.received_obstacle_array = msg
         self.received_messages.append(msg)
+        for i in range(0, len(self.received_obstacle_array.obstacles)):
+
+            self.ep_x[i] = math.fabs(self.received_obstacle_array.obstacles[i].position.x - self.obstacle_list[i].msg.position.x)
+            self.ep_y[i] = math.fabs(self.received_obstacle_array.obstacles[i].position.y - self.obstacle_list[i].msg.position.y)
+            self.ep_z[i] = math.fabs(self.received_obstacle_array.obstacles[i].position.z - self.obstacle_list[i].msg.position.z)
+            self.ev_x[i] = math.fabs(self.received_obstacle_array.obstacles[i].velocity.x - self.obstacle_list[i].msg.velocity.x)
+            self.ev_y[i] = math.fabs(self.received_obstacle_array.obstacles[i].velocity.y - self.obstacle_list[i].msg.velocity.y)
+            self.ev_z[i] = math.fabs(self.received_obstacle_array.obstacles[i].velocity.z - self.obstacle_list[i].msg.velocity.z)
+
     
     def test_multi_object_tracking(self, device_under_test, proc_output):
         sub = self.node.create_subscription(ObstacleArray, '/tracking', self.listener_callback, 10)
@@ -150,35 +169,19 @@ class TestProcessOutput(unittest.TestCase):
                     self.assertEqual(self.number_of_obstacles, len(self.received_obstacle_array.obstacles), "obstacles not equal to detections")
                     for i in range(0, len(self.received_obstacle_array.obstacles)):
                     #check if received obstacle and output tracking has deviated at all
-                        
-                        print("i: " + str(i))
-                        print("self.received_obstacle_array.obstacles[i].position.x: " + str(self.received_obstacle_array.obstacles[i].position.x))
-                        print("self.received_obstacle_array.obstacles[i].position.y: " + str(self.received_obstacle_array.obstacles[i].position.y))
-                        print("self.received_obstacle_array.obstacles[i].position.z: " + str(self.received_obstacle_array.obstacles[i].position.z))
-                        print("self.obstacle_list[i].msg.position.x: " + str(self.obstacle_list[i].msg.position.x))
-                        print("self.obstacle_list[i].msg.position.y: " + str(self.obstacle_list[i].msg.position.y))
-                        print("self.obstacle_list[i].msg.position.z: " + str(self.obstacle_list[i].msg.position.z))
-
-                        print("self.received_obstacle_array.obstacles[i].velocity.x: " + str(self.received_obstacle_array.obstacles[i].velocity.x))
-                        print("self.received_obstacle_array.obstacles[i].velocity.y: " + str(self.received_obstacle_array.obstacles[i].velocity.y))
-                        print("self.received_obstacle_array.obstacles[i].velocity.z: " + str(self.received_obstacle_array.obstacles[i].velocity.z))
-                        print("self.obstacle_list[i].msg.velocity.x: " + str(self.obstacle_list[i].msg.velocity.x))
-                        print("self.obstacle_list[i].msg.velocity.y: " + str(self.obstacle_list[i].msg.velocity.y))
-                        print("self.obstacle_list[i].msg.velocity.z: " + str(self.obstacle_list[i].msg.velocity.z))
-
                         ep_x = math.fabs(self.received_obstacle_array.obstacles[i].position.x - self.obstacle_list[i].msg.position.x)
-                        self.assertLess(ep_x, self.position_tracking_threshold, "x position error larger than threshold for obstacle " + str(i))
+                        self.assertLess(self.ep_x[i], self.position_tracking_threshold, "x position error larger than threshold for obstacle " + str(i))
                         ep_y = math.fabs(self.received_obstacle_array.obstacles[i].position.y - self.obstacle_list[i].msg.position.y)
-                        self.assertLess(ep_y, self.position_tracking_threshold, "y position error larger than threshold for obstacle " + str(i))
+                        self.assertLess(self.ep_y[i], self.position_tracking_threshold, "y position error larger than threshold for obstacle " + str(i))
                         ep_z = math.fabs(self.received_obstacle_array.obstacles[i].position.z - self.obstacle_list[i].msg.position.z)
-                        self.assertLess(ep_z, self.position_tracking_threshold, "z position error larger than threshold for obstacle " + str(i))
+                        self.assertLess(self.ep_z[i], self.position_tracking_threshold, "z position error larger than threshold for obstacle " + str(i))
 
                         ev_x = math.fabs(self.received_obstacle_array.obstacles[i].velocity.x - self.obstacle_list[i].msg.velocity.x)
-                        self.assertLess(ev_x, self.velocity_tracking_threshold, "x velocity error larger than threshold for obstacle " + str(i))
+                        self.assertLess(self.ev_x[i], self.velocity_tracking_threshold, "x velocity error larger than threshold for obstacle " + str(i))
                         ev_y = math.fabs(self.received_obstacle_array.obstacles[i].velocity.y - self.obstacle_list[i].msg.velocity.y)
-                        self.assertLess(ev_y, self.velocity_tracking_threshold, "y velocity error larger than threshold for obstacle " + str(i))
+                        self.assertLess(self.ev_y[i], self.velocity_tracking_threshold, "y velocity error larger than threshold for obstacle " + str(i))
                         ev_z = math.fabs(self.received_obstacle_array.obstacles[i].velocity.z - self.obstacle_list[i].msg.velocity.z)
-                        self.assertLess(ev_z, self.velocity_tracking_threshold, "z velocity error larger than threshold for obstacle " + str(i))
+                        self.assertLess(self.ev_z[i], self.velocity_tracking_threshold, "z velocity error larger than threshold for obstacle " + str(i))
 
         finally:
             self.node.destroy_subscription(sub)

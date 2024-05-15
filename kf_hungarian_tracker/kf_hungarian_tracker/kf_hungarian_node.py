@@ -95,6 +95,7 @@ class KFHungarianTracker(Node):
         for obj in self.obstacle_list:
             obj.predict(dt)
 
+
         sensor_time_stamp = msg.header.stamp
         sensor_frame_id = msg.header.frame_id
 
@@ -104,6 +105,7 @@ class KFHungarianTracker(Node):
             for j in range(num_of_detect):
                 cost[i, j] = self.obstacle_list[i].distance(detections[j])
         obs_ind, det_ind = linear_sum_assignment(cost)
+
 
         # filter assignment according to cost
         new_obs_ind = []
@@ -121,20 +123,15 @@ class KFHungarianTracker(Node):
 
         # birth of new detection obstacles and death of disappear obstacle
         self.birth(det_ind, num_of_detect, detections)
-        #self.get_logger().info('num_of_detect: {}'.format(num_of_detect))
         dead_object_list = self.death(obs_ind, num_of_obstacle)
-        #self.get_logger().info('num_of_obstacle: {}'.format(num_of_obstacle))
 
         # apply velocity and height filter
         filtered_obstacle_list = []
         for obs in self.obstacle_list:
             obs_vel = np.linalg.norm(np.array([obs.msg.velocity.x, obs.msg.velocity.y, obs.msg.velocity.z]))
-            #self.get_logger().info('obs_vel: {}'.format(obs_vel))
             obs_height = obs.msg.position.z
             if obs_vel > self.vel_filter[0] and obs_vel < self.vel_filter[1] and obs_height > self.height_filter[0] and obs_height < self.height_filter[1]:
                 filtered_obstacle_list.append(obs)
-
-        #self.get_logger().info('filtered_obstacle_list: {}'.format(len(filtered_obstacle_list)))
 
         filtered_obstacle_list_sensor_frame = []
     

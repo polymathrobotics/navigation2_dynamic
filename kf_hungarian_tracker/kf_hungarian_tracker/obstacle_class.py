@@ -83,6 +83,12 @@ class ObstacleClass:
         self.kalman.transitionMatrix = F
         self.kalman.processNoiseCov = Q
         self.kalman.predict()
+        self.msg.position.x = float(self.kalman.statePre[0][0])
+        self.msg.position.y = float(self.kalman.statePre[1][0])
+        self.msg.position.z = float(self.kalman.statePre[2][0])
+        self.msg.velocity.x = float(self.kalman.statePre[3][0])
+        self.msg.velocity.y = float(self.kalman.statePre[4][0])
+        self.msg.velocity.z = float(self.kalman.statePre[5][0])
 
     def correct(self, detect_msg):
         '''extract position as measurement and update KalmanFilter'''
