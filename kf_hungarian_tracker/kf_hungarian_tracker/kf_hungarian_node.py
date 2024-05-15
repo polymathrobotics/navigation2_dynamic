@@ -1,4 +1,4 @@
-import numpy as np 
+import numpy as np
 import uuid
 import math
 from scipy.optimize import linear_sum_assignment
@@ -18,8 +18,9 @@ from tf2_ros.transform_listener import TransformListener
 from tf2_geometry_msgs import do_transform_point, do_transform_vector3
 from geometry_msgs.msg import PointStamped, Vector3Stamped
 
+
 class KFHungarianTracker(Node):
-    '''Use Kalman Fiter and Hungarian algorithm to track multiple dynamic obstacles
+    """Use Kalman Fiter and Hungarian algorithm to track multiple dynamic obstacles
 
     Use Hungarian algorithm to match presenting obstacles with new detection and maintain a kalman filter for each obstacle.
     spawn ObstacleClass when new obstacles come and delete when they disappear for certain number of frames
@@ -30,25 +31,26 @@ class KFHungarianTracker(Node):
         detection_sub: subscrib detection result from detection node
         tracker_obstacle_pub: publish tracking obstacles with ObstacleArray
         tracker_pose_pub: publish tracking obstacles with PoseArray, for rviz visualization
-    '''
+    """
 
     def __init__(self):
-        '''initialize attributes and setup subscriber and publisher'''
+        """initialize attributes and setup subscriber and publisher"""
 
-        super().__init__('kf_hungarian_node')
+        super().__init__("kf_hungarian_node")
         self.declare_parameters(
-            namespace='',
+            namespace="",
             parameters=[
-                ('global_frame', "camera_link"),
-                ('process_noise_cov', [2., 2., 0.5]),
-                ('top_down', False),
-                ('death_threshold', 3),
-                ('measurement_noise_cov', [1., 1., 1.]),
-                ('error_cov_post', [1., 1., 1., 10., 10., 10.]),
-                ('vel_filter', [0.1, 2.0]),
-                ('height_filter', [-2.0, 2.0]),
-                ('cost_filter', 1.0)
-            ])
+                ("global_frame", "camera_link"),
+                ("process_noise_cov", [2.0, 2.0, 0.5]),
+                ("top_down", False),
+                ("death_threshold", 3),
+                ("measurement_noise_cov", [1.0, 1.0, 1.0]),
+                ("error_cov_post", [1.0, 1.0, 1.0, 10.0, 10.0, 10.0]),
+                ("vel_filter", [0.1, 2.0]),
+                ("height_filter", [-2.0, 2.0]),
+                ("cost_filter", 1.0),
+            ],
+        )
         self.global_frame = self.get_parameter("global_frame")._value
         self.death_threshold = self.get_parameter("death_threshold")._value
         self.measurement_noise_cov = self.get_parameter("measurement_noise_cov")._value
@@ -63,26 +65,28 @@ class KFHungarianTracker(Node):
         self.sec = 0
         self.nanosec = 0
 
-        # subscribe to detector 
+        # subscribe to detector
         self.detection_sub = self.create_subscription(
-            ObstacleArray,
-            'detection',
-            self.callback,
-            10)
+            ObstacleArray, "detection", self.callback, 10
+        )
 
         # publisher for tracking result
-        self.tracker_obstacle_pub = self.create_publisher(ObstacleArray, 'tracking', 10)
-        self.tracker_marker_pub = self.create_publisher(MarkerArray, 'tracking_marker', 10)
+        self.tracker_obstacle_pub = self.create_publisher(ObstacleArray, "tracking", 10)
+        self.tracker_marker_pub = self.create_publisher(
+            MarkerArray, "tracking_marker", 10
+        )
 
         # setup tf related
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
 
     def callback(self, msg):
-        '''callback function for detection result'''
+        """callback function for detection result"""
 
         # update delta time
-        dt = (msg.header.stamp.sec - self.sec) + (msg.header.stamp.nanosec - self.nanosec) / 1e9
+        dt = (msg.header.stamp.sec - self.sec) + (
+            msg.header.stamp.nanosec - self.nanosec
+        ) / 1e9
         self.sec = msg.header.stamp.sec
         self.nanosec = msg.header.stamp.nanosec
 
@@ -95,7 +99,6 @@ class KFHungarianTracker(Node):
         for obj in self.obstacle_list:
             obj.predict(dt)
 
-
         sensor_time_stamp = msg.header.stamp
         sensor_frame_id = msg.header.frame_id
 
@@ -105,7 +108,6 @@ class KFHungarianTracker(Node):
             for j in range(num_of_detect):
                 cost[i, j] = self.obstacle_list[i].distance(detections[j])
         obs_ind, det_ind = linear_sum_assignment(cost)
-
 
         # filter assignment according to cost
         new_obs_ind = []
@@ -128,15 +130,22 @@ class KFHungarianTracker(Node):
         # apply velocity and height filter
         filtered_obstacle_list = []
         for obs in self.obstacle_list:
-            obs_vel = np.linalg.norm(np.array([obs.msg.velocity.x, obs.msg.velocity.y, obs.msg.velocity.z]))
+            obs_vel = np.linalg.norm(
+                np.array([obs.msg.velocity.x, obs.msg.velocity.y, obs.msg.velocity.z])
+            )
             obs_height = obs.msg.position.z
-            if obs_vel > self.vel_filter[0] and obs_vel < self.vel_filter[1] and obs_height > self.height_filter[0] and obs_height < self.height_filter[1]:
+            if (
+                obs_vel > self.vel_filter[0]
+                and obs_vel < self.vel_filter[1]
+                and obs_height > self.height_filter[0]
+                and obs_height < self.height_filter[1]
+            ):
                 filtered_obstacle_list.append(obs)
 
         filtered_obstacle_list_sensor_frame = []
-    
+
         # construct ObstacleArray
-        if True: #self.tracker_obstacle_pub.get_subscription_count() > 0:
+        if True:  # self.tracker_obstacle_pub.get_subscription_count() > 0:
             obstacle_array = ObstacleArray()
             obstacle_array.header.stamp = sensor_time_stamp
             obstacle_array.header.frame_id = sensor_frame_id
@@ -154,7 +163,13 @@ class KFHungarianTracker(Node):
                 obstacle.velocity_covariance = obs.msg.velocity_covariance
                 track_list.append(obstacle)
 
-                obstacle_class = ObstacleClass(obstacle, self.top_down, self.measurement_noise_cov, self.error_cov_post, self.process_noise_cov)
+                obstacle_class = ObstacleClass(
+                    obstacle,
+                    self.top_down,
+                    self.measurement_noise_cov,
+                    self.error_cov_post,
+                    self.process_noise_cov,
+                )
                 obstacle_class.msg.uuid = obs.msg.uuid
                 filtered_obstacle_list_sensor_frame.append(obstacle_class)
 
@@ -168,15 +183,17 @@ class KFHungarianTracker(Node):
             # add current active obstacles
             for obs in filtered_obstacle_list_sensor_frame:
                 obstacle_uuid = uuid.UUID(bytes=bytes(obs.msg.uuid.uuid))
-                (r, g, b) = colorsys.hsv_to_rgb(obstacle_uuid.int % 360 / 360., 1., 1.) # encode id with rgb color
+                (r, g, b) = colorsys.hsv_to_rgb(
+                    obstacle_uuid.int % 360 / 360.0, 1.0, 1.0
+                )  # encode id with rgb color
 
-                # make a cube 
+                # make a cube
                 marker = Marker()
                 marker.header.stamp = sensor_time_stamp
                 marker.header.frame_id = sensor_frame_id
                 marker.ns = str(obstacle_uuid)
                 marker.id = 0
-                marker.type = 1 # CUBE
+                marker.type = 1  # CUBE
                 marker.action = 0
                 marker.color.a = 0.5
                 marker.color.r = r
@@ -184,8 +201,8 @@ class KFHungarianTracker(Node):
                 marker.color.b = b
                 marker.pose.position = obs.msg.position
                 angle = np.arctan2(obs.msg.velocity.y, obs.msg.velocity.x)
-                marker.pose.orientation.z = 0.0 #float(np.sin(angle / 2))
-                marker.pose.orientation.w = 1.0 #float(np.cos(angle / 2))
+                marker.pose.orientation.z = 0.0  # float(np.sin(angle / 2))
+                marker.pose.orientation.w = 1.0  # float(np.cos(angle / 2))
                 marker.scale = obs.msg.size
                 marker_list.append(marker)
                 # make an arrow
@@ -193,7 +210,7 @@ class KFHungarianTracker(Node):
                 arrow.header.stamp = sensor_time_stamp
                 arrow.header.frame_id = sensor_frame_id
                 arrow.ns = str(obstacle_uuid)
-                arrow.id = 1 
+                arrow.id = 1
                 arrow.type = 0
                 arrow.action = 0
                 arrow.color.a = 1.0
@@ -203,7 +220,9 @@ class KFHungarianTracker(Node):
                 arrow.pose.position = obs.msg.position
                 arrow.pose.orientation.z = float(np.sin(angle / 2))
                 arrow.pose.orientation.w = float(np.cos(angle / 2))
-                arrow.scale.x = np.linalg.norm([obs.msg.velocity.x, obs.msg.velocity.y, obs.msg.velocity.z])
+                arrow.scale.x = np.linalg.norm(
+                    [obs.msg.velocity.x, obs.msg.velocity.y, obs.msg.velocity.z]
+                )
                 arrow.scale.y = 0.05
                 arrow.scale.z = 0.05
                 marker_list.append(arrow)
@@ -215,7 +234,7 @@ class KFHungarianTracker(Node):
                 marker.header.frame_id = sensor_frame_id
                 marker.ns = str(dead_uuid)
                 marker.id = 0
-                marker.action = 2 # delete
+                marker.action = 2  # delete
                 arrow = Marker()
                 arrow.header.stamp = sensor_time_stamp
                 arrow.header.frame_id = sensor_frame_id
@@ -228,14 +247,20 @@ class KFHungarianTracker(Node):
             self.tracker_marker_pub.publish(marker_array)
 
     def birth(self, det_ind, num_of_detect, detections):
-        '''generate new ObstacleClass for detections that do not match any in current obstacle list'''
+        """generate new ObstacleClass for detections that do not match any in current obstacle list"""
         for det in range(num_of_detect):
             if det not in det_ind:
-                obstacle = ObstacleClass(detections[det], self.top_down, self.measurement_noise_cov, self.error_cov_post, self.process_noise_cov)
+                obstacle = ObstacleClass(
+                    detections[det],
+                    self.top_down,
+                    self.measurement_noise_cov,
+                    self.error_cov_post,
+                    self.process_noise_cov,
+                )
                 self.obstacle_list.append(obstacle)
 
     def death(self, obj_ind, num_of_obstacle):
-        '''count obstacles' missing frames and delete when reach threshold'''
+        """count obstacles' missing frames and delete when reach threshold"""
         new_object_list = []
         dead_object_list = []
         # for previous obstacles
@@ -248,15 +273,18 @@ class KFHungarianTracker(Node):
             if self.obstacle_list[obs].dying < self.death_threshold:
                 new_object_list.append(self.obstacle_list[obs])
             else:
-                obstacle_uuid = uuid.UUID(bytes=bytes(self.obstacle_list[obs].msg.uuid.uuid))
+                obstacle_uuid = uuid.UUID(
+                    bytes=bytes(self.obstacle_list[obs].msg.uuid.uuid)
+                )
                 dead_object_list.append(obstacle_uuid)
-        
+
         # add newly born obstacles
         for obs in range(num_of_obstacle, len(self.obstacle_list)):
             new_object_list.append(self.obstacle_list[obs])
 
         self.obstacle_list = new_object_list
         return dead_object_list
+
 
 def main(args=None):
     rclpy.init(args=args)
@@ -267,6 +295,7 @@ def main(args=None):
     rclpy.spin(node)
 
     rclpy.shutdown()
+
 
 if __name__ == "__main__":
     main()
