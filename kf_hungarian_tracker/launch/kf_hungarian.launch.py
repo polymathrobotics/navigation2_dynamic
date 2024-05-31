@@ -13,10 +13,13 @@ def generate_launch_description():
     )
 
     kf_hungarian_node = Node(
-        package="kf_hungarian_tracker",
-        name="kf_hungarian_node",
-        executable="kf_hungarian_node",
+        package='kf_hungarian_tracker',
+        executable = 'kf_hungarian_node',
+        name = 'kf_hungarian_node',
+        output = 'screen',
         parameters=[config],
+        arguments=['--ros-args', '--log-level', 'INFO'],
+        remappings=[('detection', 'base_link/obstacle_array')]
     )
 
     return launch.LaunchDescription([kf_hungarian_node])
